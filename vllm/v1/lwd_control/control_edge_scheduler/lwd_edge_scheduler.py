@@ -23,7 +23,6 @@ single-cloud behaviour.
 from __future__ import annotations
 
 import copy
-import logging
 from bisect import bisect_right
 from collections import deque
 from collections.abc import Callable
@@ -677,15 +676,6 @@ class LwdEdgeScheduler(LwdBaseScheduler):
                 else {}
             )
             sampled, replay_errors, replayed = self._lwd_replay_tokens(notify, sampled)
-            if lwd_logger.isEnabledFor(logging.DEBUG):
-                lwd_logger.debug(
-                    "[LWD][replay-trace] edge down_seqno=%d request_ids=%s "
-                    "replayed=%s ranks=%s",
-                    notify.down_seqno,
-                    notify.req_ids,
-                    [sampled.get(request_id, []) for request_id in notify.req_ids],
-                    notify.top_id_ths,
-                )
             outputs, finished = self._lwd_deliver_unembed(
                 notify,
                 sampled,
@@ -819,8 +809,7 @@ class LwdEdgeScheduler(LwdBaseScheduler):
         outputs: dict[int, list[EngineCoreOutput]] = {}
         finished: dict[int, set[str]] = {}
         # accepted is position-aligned with rows (same contract as
-        # lwd_build_unembed_batch); the DISABLE_DOWN bypass carries no
-        # accepted, so token presence/absence is used instead
+        # lwd_build_unembed_batch)
         accepts = notify.num_accepted_tokens
         prefix_nonces = notify.prefix_nonces
         if prefix_nonces and len(prefix_nonces) != len(notify.req_ids):
@@ -844,7 +833,7 @@ class LwdEdgeScheduler(LwdBaseScheduler):
                 finish_reason = FinishReason.ERROR
             finished_now = finish_reason is not None
             sampled_token_ids = list(sampled_token_map.get(request_id, []))
-            accepted = accepts[index] if accepts else (1 if sampled_token_ids else 0)
+            accepted = accepts[index]
             disposition = self._lwd_row_disposition(
                 accepted, bool(sampled_token_ids), finished_now
             )
@@ -1613,7 +1602,6 @@ def lwd_build_unembed_batch(
             recv_num_elements=notify.hidden_num_elements,
             out_token_idxs=[],
             top_id_ths=list(notify.top_id_ths),
-            token_ids=[list(t) for t in notify.token_ids],
             connection_id=dp_idx,
         ),
     )
