@@ -236,6 +236,52 @@ def test_adapter_waits_for_engine_idle_then_removes_host_control_and_probes() ->
     assert engine._lwd_draining_connections == set()
 
 
+def test_start_control_reports_revocation_for_the_owning_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in (
+        "vllm",
+        "vllm.v1",
+        "vllm.v1.lwd_control",
+        "vllm.v1.lwd_control.lwd_comm",
+    ):
+        package = ModuleType(name)
+        package.__path__ = []
+        monkeypatch.setitem(sys.modules, name, package)
+    control_plane = ModuleType("vllm.v1.lwd_control.lwd_comm.lwd_control_plane")
+    control_plane.LwdEdgeControlPlane = _Plane
+    monkeypatch.setitem(sys.modules, control_plane.__name__, control_plane)
+    link_protocol = ModuleType("vllm.v1.lwd_control.lwd_comm.lwd_link_protocol")
+    link_protocol.LwdLinkRegistration = lambda **kwargs: SimpleNamespace(**kwargs)
+    monkeypatch.setitem(sys.modules, link_protocol.__name__, link_protocol)
+    source_addr = ModuleType("vllm.v1.lwd_control.lwd_comm.lwd_source_addr")
+    source_addr.lwd_ctrl_dp_source = lambda addr: addr
+    monkeypatch.setitem(sys.modules, source_addr.__name__, source_addr)
+    engine = _engine()
+    runtime = lwd_edge_runtime.LwdEdgeRuntimeAdapter(
+        engine, zmq_path=lambda addr, port, source_addr: f"tcp://{addr}:{port}"
+    )
+    command = _command()
+    invalidated = []
+    runtime.bind_connection_pool(
+        SimpleNamespace(
+            invalidate=lambda key, session_id: invalidated.append((key, session_id))
+        )
+    )
+    real_id = LwdConnectionId("edge-a", "cloud-a", 0)
+    connection = SimpleNamespace(
+        connection_id=real_id,
+        cloud=SimpleNamespace(addr="10.30.0.23", ctrl_port=18001),
+        edge=SimpleNamespace(addr="10.10.0.31"),
+    )
+
+    runtime.start_control(connection, command.request, 1)
+    kwargs = engine._lwd_control_plane.links[0][1]
+    kwargs["on_session_revoked"]()
+
+    assert invalidated == [(command.key, command.request.session)]
+
+
 def _engine_methods(
     *names: str,
     base: type | None = None,
