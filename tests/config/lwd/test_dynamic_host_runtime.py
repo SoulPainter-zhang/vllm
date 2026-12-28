@@ -581,6 +581,33 @@ def test_failed_io_shutdown_keeps_its_registration_and_memory_for_retry(
     assert host._ALLOCATED_MB == 3
 
 
+def test_cloud_restart_log_accepts_a_named_cloud(
+    host: types.SimpleNamespace,
+) -> None:
+    reasons = []
+    io = types.SimpleNamespace(force_teardown=reasons.append)
+    host._UCX_IOS = {
+        ("edge-a", "cloud-a", 0, LwdChannelType.UP, "send"): io,
+    }
+    host._CACHED_PLAN = types.SimpleNamespace(sidecar=False)
+    lines = []
+
+    class Logger:
+        @staticmethod
+        def error(message: str, *args: Any) -> None:
+            lines.append(message % args)
+
+    host.lwd_logger = Logger()
+
+    host._teardown_cloud_dp("cloud-a", 0, "boot id changed")
+
+    assert lines == [
+        "[LWD] cloud restart hook: tearing down 1 link(s) of "
+        "cloud=cloud-a dp=0 (boot id changed)"
+    ]
+    assert reasons == ["boot id changed"]
+
+
 def test_runtime_ready_requires_both_ucx_directions(
     host: types.SimpleNamespace,
 ) -> None:
@@ -871,6 +898,7 @@ def _transport(channel_class: Any, io_thread: _StuckThread) -> Any:
     transport._listener = None
     transport._ready = __import__("threading").Event()
     transport._broken_event = __import__("threading").Event()
+    transport._stop_ev = __import__("threading").Event()
     transport._q = __import__("queue").Queue()
     transport._linkq = __import__("queue").Queue()
     transport._thread = io_thread

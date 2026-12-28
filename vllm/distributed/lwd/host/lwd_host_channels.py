@@ -400,7 +400,7 @@ def _register_peer_restart(
     io.on_broken(lambda _error: on_restart())
 
 
-def _teardown_cloud_dp(cloud_id: int, dp_idx: int, reason: str) -> None:
+def _teardown_cloud_dp(cloud_id: int | str, dp_idx: int, reason: str) -> None:
     """Restart verdict from the edge's liveness sweep (phase 2): fail every
     local IO of that (cloud, dp) so a dead peer holds no zombie endpoint.
     In-flight ops end with ERROR (the containment settles them per
@@ -418,7 +418,7 @@ def _teardown_cloud_dp(cloud_id: int, dp_idx: int, reason: str) -> None:
     if not ios:
         return
     lwd_logger.error(
-        "[LWD] cloud restart hook: tearing down %d link(s) of cloud=%d dp=%d (%s)",
+        "[LWD] cloud restart hook: tearing down %d link(s) of cloud=%s dp=%d (%s)",
         len(ios),
         cloud_id,
         dp_idx,
