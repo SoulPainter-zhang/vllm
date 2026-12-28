@@ -739,6 +739,7 @@ VLLM_HOST_IP=10.30.0.21 vllm serve "$MODEL" \
 - **不复活 DRAINING session**：云端拒绝旧 DRAINING session 的复用，本次请求失败后由下一次请求重新 PREPARE。
 - **正常驱逐走完整释放**：drain 超时强制 abort 后仍走现有 `finish_release` 和云侧 peer-liveness；远端 DOWN 丢失时按本地已释放、请求可重试处理。
 - **云换 incarnation 后重建同 key 连接**：同一 `(cloud_name, dp_idx)` 的 descriptor 发生变化且旧连接已结束 CONNECTING 时，边将旧 incarnation 作废，复用 drain/release 清理旧链，再用新 descriptor PREPARE 和建链。云已撤销旧 session 导致的远端 RELEASE 失败只在该失效路径忽略；其他释放错误继续上抛，不能掩盖资源回收故障。旧连接被 heartbeat 标记 silent 时，按需入口 gate 不得提前返回 503，必须让请求到达 gateway activation 和 `ensure_link`，否则 descriptor 失效分支永远不会执行；只有本次激活或重建实际失败后才返回 retryable 错误。
+- **同 descriptor 的 PREPARE session 撤销也触发重建**：云重启后边侧旧 HELLO 被以“session 缺失/已撤销”拒绝时，控制面按接收 frame 的 link slot 找到唯一 `(cloud, dp)`，停止该旧链的周期 HELLO、注销旧 peer，并将建链时的 session 回传按需池。池立即作废旧 READY 链；若 CONNECTING 与撤销相交，则先释放返回的旧 view 并让本次等待失败，后续请求重新 PREPARE。所有失效与复用都比较 session，旧链迟到的拒绝不得释放 replacement；其他协议/capability 拒绝保留原错误语义。扫描/静态链没有该回调，继续周期 HELLO 重注册。
 - **激活失败明确结束请求**：网关不可用、上游失败或云进程失效导致 activate 失败时，复用 enqueue 后拒绝路径，向客户端发送一次 `FinishReason.ERROR` 和 `RequestError(code="cloud_unavailable", retryable=True)`，不再把失败表达为空内容 abort。
 
 ### 10.3 UCX 与进程重启的部署约束
@@ -812,7 +813,7 @@ VLLM_HOST_IP=10.30.0.21 vllm serve "$MODEL" \
 - direct 地址回归：静态/动态 direct 的初始目标和运行期增量注册都按 `http://dp.addr:coord_port` 构造 probe/activate 地址，与成员 HTTP 入口相同；成员 HTTP 使用顶层 `coord_addr == dp.addr`，扫描对应 DP0、按需对应选中 DP；ZMQ/UCX 目标始终保持 `dp.addr`，`source_ip` 只绑定本地源地址。
 - scoped descriptor：`cloud_dp_size` 缺省时保留扫描全量连续 DP 校验；显式为 D 时允许只含 DP j 的稀疏列表；按 `endpoint.dp_idx` 取 DP1 不越界；Host/ZMQ 握手使用 D 而不是 1；`PREPARE(dp_indices=[j])` 由 DP j 本地接受，非法 idx/重复 DP/错误 revision 拒绝；release 只等该 DP released；DRAINING/fencing 和每 DP 独立 boot。
 - 连接池：按 `(cloud, dp)` 需求合并；READY 命中；CONNECTING 占位；`OrderedDict` LRU；pin/reservation 不驱逐且可跨线程释放；固定上限严格生效；FIFO 容量等待；容量、drain/release、建链共享同一绝对期限，超时后后台操作继续。
-- 云 incarnation 变化：同 key descriptor 改变时释放并重建旧连接；旧 session 已被云撤销时仍能完成本地恢复，其他 RELEASE 错误不被吞掉；建链失败仍回滚槽位。
+- 云 incarnation/session 变化：同 key descriptor 改变时释放并重建旧连接；descriptor 不变但云拒绝旧 PREPARE session 时，只停止并释放对应 link slot 的旧链，下一次请求重新 PREPARE；CONNECTING 期间撤销会释放旧 view，迟到的旧 session 通知不影响 replacement；旧 session 已被云撤销时仍能完成本地恢复，其他 RELEASE 错误不被吞掉；建链失败仍回滚槽位。
 - 多 DP 设备元数据：原生 EngineCore 已把设备切为当前 DP 的 TP 子集时，身份解析只选择当前全局 `data_parallel_index`；DP1 输入 `[4,5,6,7]` 不再按 `[4,8)` 二次切分。
 - 多 DP 握手与 scoped 查找：模拟握手把原生 `data_parallel_size` 重置为 1 后，DP1 仍保留 resolved `cloud_dp_size=2` 且只声明自己的 dp_idx；真实 control-plane factory 断言 DP1 使用 `dp_size=2` 和自身 ctrl_port；`local_dp(0)` 对 DP1 Engine 明确拒绝；Host 初始化断言 DP1 绑定自己的 `dp.addr:data_port`，不发生单元素列表越界。
 - GPU 边动态 Host：真实 Worker 方法委托公共 Host build/wait/remove，build 成功后 reset comm service，remove 后 abort connection；无数据面 IO 时 remove 安全返回。

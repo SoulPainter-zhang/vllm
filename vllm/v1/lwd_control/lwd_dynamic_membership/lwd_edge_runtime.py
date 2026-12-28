@@ -108,6 +108,10 @@ class LwdEdgeRuntimeAdapter:
         self._connection_factory = connection_factory
         self._zmq_path = zmq_path
         self._release_request_ids: dict[tuple[str, int], tuple[str, ...]] = {}
+        self._connection_pool: LwdOnDemandConnectionPool | None = None
+
+    def bind_connection_pool(self, pool: LwdOnDemandConnectionPool) -> None:
+        self._connection_pool = pool
 
     @property
     def edge_name(self) -> str:
@@ -178,6 +182,20 @@ class LwdEdgeRuntimeAdapter:
         assert isinstance(plane, LwdEdgeControlPlane)
         cloud = connection.cloud
         assert cloud.ctrl_port is not None
+        pool = self._connection_pool
+        on_session_revoked = (
+            partial(
+                pool.invalidate,
+                LwdConnectionKey(
+                    self.edge_name,
+                    request.cloud_name,
+                    connection.connection_id.dp_idx,
+                ),
+                request.session,
+            )
+            if pool is not None
+            else None
+        )
         plane.add_link(
             # The edge dials the cloud: THIS connection's edge DP addr as the
             # source (libzmq 'tcp://src:0;dst:port' connect syntax), the
@@ -198,6 +216,7 @@ class LwdEdgeRuntimeAdapter:
                 descriptor_revision=request.descriptor_revision,
                 capability_digest=request.capability_digest,
             ),
+            on_session_revoked=on_session_revoked,
         )
 
     def open_route(self, connection_id: LwdConnectionKey) -> None:
@@ -327,8 +346,9 @@ def lwd_create_edge_on_demand_pool(
     from vllm.v1.lwd_control.lwd_comm.lwd_source_addr import lwd_ctrl_http_source
 
     source_addr = lwd_ctrl_http_source(engine.lwd_config)
-    return lwd_create_on_demand_pool(
-        runtime=LwdEdgeRuntimeAdapter(engine),
+    runtime = LwdEdgeRuntimeAdapter(engine)
+    connector, pool = lwd_create_on_demand_pool(
+        runtime=runtime,
         submit=submit,
         edge_name=name,
         http_timeout_s=topology.gateway.connect_timeout,
@@ -339,6 +359,8 @@ def lwd_create_edge_on_demand_pool(
             else lwd_post_json
         ),
     )
+    runtime.bind_connection_pool(pool)
+    return connector, pool
 
 
 def lwd_start_edge_discovery(
