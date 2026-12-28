@@ -40,7 +40,7 @@ def local_payload(role: str) -> dict[str, Any]:
             "data_plane_comm": "host",
             "data_plane_host": {"deployment": "in_process"},
         },
-        "feature_ctrl": {"enable_early_recv": False},
+        "feature_ctrl": {},
         "name": f"{role}-a",
         "dp": [
             {
