@@ -347,6 +347,5 @@ V1/V2 行映射、普通/约束混合 batch、连续 matcher 推进、thinking �
 端到端一致性。
 
 黄区需在无 shim 的 Ascend 910B/C 上对 xgrammar/guidance × V1/V2 分别执行 choice 顺序与
-并发各 300 次，断言输出全部合规，并用 `[LWD][replay-trace]` 按 `request_id + down_seqno`
-验证云 sampled 与边 replayed 逐 token 相等；再复验 thinking、required structural_tag、冷启动、
+并发各 300 次，断言输出全部合规，并验证云 sampled 与边 replayed 逐 token 相等；再复验 thinking、required structural_tag、冷启动、
 多边和长稳。RDMA/`uct`、多 DP、prefix、abort 与冷 artifact 网络耗时也需目标环境验证。
