@@ -336,7 +336,10 @@ class LwdControlPlane(ABC):
     def __init__(self, spec: LwdControlPlaneSpec, endpoint: str) -> None:
         self.spec = spec
         self.endpoint = endpoint
-        self._label = f"{self._ROLE}{spec.instance_id} dp{spec.dp_rank}/{spec.dp_size}"
+        self._label = (
+            f"role={self._ROLE} instance={spec.instance_id} "
+            f"dp{spec.dp_rank}/{spec.dp_size}"
+        )
         self._ctx = zmq.Context()
         self._registered_peers = _LwdRegisteredPeers()
         self._opened = threading.Event()

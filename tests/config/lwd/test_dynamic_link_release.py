@@ -114,6 +114,22 @@ def test_transport_removes_one_slot_without_renumbering_siblings(
     assert third.sent[0][0][1] == b"kept"
 
 
+def test_plane_log_label_separates_role_and_instance(comm_modules: Any) -> None:
+    _, _, plane_module = comm_modules
+    spec = plane_module.LwdEdgeControlPlaneSpec(
+        instance_id="edge-135.2.0.2-r0",
+        dp_rank=0,
+        dp_size=1,
+        cloud_endpoints=(),
+        connection_ids=(),
+        cloud_dp_sizes=(),
+    )
+
+    plane = plane_module.LwdEdgeControlPlane(spec)
+
+    assert plane._label == "role=edge instance=edge-135.2.0.2-r0 dp0/1"
+
+
 def test_plane_clears_only_the_removed_connection(comm_modules: Any) -> None:
     link, transport_module, plane_module = comm_modules
     target = LwdConnectionId("edge-a", "cloud-a", 0)
