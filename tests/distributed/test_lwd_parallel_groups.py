@@ -63,7 +63,6 @@ def _topology(
                 "clouds_num": len(clouds),
             },
             "feature_ctrl": {
-                "enable_early_recv": False,
                 "scramble": {
                     "enable": False,
                     "custom_factor": None,
@@ -579,7 +578,7 @@ def _host_config(
                 "clouds_num": 1,
                 "data_plane_comm": "host",
             },
-            "feature_ctrl": {"enable_early_recv": False},
+            "feature_ctrl": {},
             "edges": [
                 {
                     "id": 0,

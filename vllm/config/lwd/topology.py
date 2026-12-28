@@ -324,7 +324,6 @@ class LwdScramble:
 
 @dataclass(frozen=True, config=ConfigDict(extra="forbid"))
 class LwdFeatures:
-    enable_early_recv: StrictBool = False
     mixed_structured_output: StrictBool = False
     mixed_max_artifact_bytes: Annotated[
         int, Field(strict=True, gt=0, le=64 * 1024 * 1024)
