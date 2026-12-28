@@ -487,6 +487,7 @@ class LwdUcxChannel:
         self._linkq: queue.Queue[_Link] = queue.Queue()
         self._ready = threading.Event()
         self._broken_event = threading.Event()
+        self._stop_ev = threading.Event()
         self._stopped = False
         self._broken = False
         self._ep_err: int | None = None
@@ -715,6 +716,7 @@ class LwdUcxChannel:
 
     def close(self, timeout: float = 2.0) -> None:
         self._stopped = True
+        self._stop_ev.set()
         if self._listener is not None:
             self._listener.unregister(self._token, self)
         self._ready.set()
@@ -808,7 +810,8 @@ class LwdUcxChannel:
                         backoff,
                         hint,
                     )
-                time.sleep(backoff)
+                if self._stop_ev.wait(backoff):
+                    break
                 backoff = min(backoff * 2, 5.0)
                 continue
             except Exception as exc:  # noqa: BLE001
@@ -820,13 +823,18 @@ class LwdUcxChannel:
                         exc,
                         backoff,
                     )
-                time.sleep(backoff)
+                if self._stop_ev.wait(backoff):
+                    break
                 backoff = min(backoff * 2, 5.0)
                 continue
             tries = 0
             backoff = 0.2
             self._linkq.put(link)
-            link.adopted.wait(timeout=10.0)
+            adopt_deadline = time.monotonic() + 10.0
+            while not self._stop_ev.is_set():
+                remaining = adopt_deadline - time.monotonic()
+                if remaining <= 0 or link.adopted.wait(timeout=min(0.2, remaining)):
+                    break
 
     def _accept_loop(self, port: int) -> None:
         while not self._stopped:
@@ -844,7 +852,8 @@ class LwdUcxChannel:
                     port,
                     exc,
                 )
-                time.sleep(0.2)
+                if self._stop_ev.wait(0.2):
+                    break
                 continue
             try:
                 self._linkq.put(self._build_from_fd(fd))
