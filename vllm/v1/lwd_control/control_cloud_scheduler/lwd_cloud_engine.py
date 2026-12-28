@@ -2823,20 +2823,22 @@ class LwdCloudEngineCoreMixin(LwdBaseEngineCore):
                                 oldest = next(iter(ledger))
                                 ledger.pop(oldest, None)
                                 times.pop(oldest, None)
-                        drop_notify = False
-                        for key in tuple(self._lwd_deferred_down_errors):
-                            if key[0] != connection or key[1] != notify.down_seqno:
+                            drop_notify = False
+                            for key in tuple(self._lwd_deferred_down_errors):
+                                if key[0] != connection or key[1] != notify.down_seqno:
+                                    continue
+                                self._lwd_deferred_down_errors.pop(key, None)
+                                if key[2] != self._lwd_connection_epochs.get(
+                                    connection, 0
+                                ):
+                                    continue
+                                ledger.pop(notify.down_seqno, None)
+                                times.pop(notify.down_seqno, None)
+                                self._lwd_abort_down_notify(peer, restored, key[2])
+                                contained_ids.extend(notify.req_ids)
+                                drop_notify = True
+                            if drop_notify:
                                 continue
-                            self._lwd_deferred_down_errors.pop(key, None)
-                            if key[2] != self._lwd_connection_epochs.get(connection, 0):
-                                continue
-                            ledger.pop(notify.down_seqno, None)
-                            times.pop(notify.down_seqno, None)
-                            self._lwd_abort_down_notify(peer, restored, key[2])
-                            contained_ids.extend(notify.req_ids)
-                            drop_notify = True
-                        if drop_notify:
-                            continue
                         if not self._lwd_send_until_queued(peer, restored):
                             raise RuntimeError("C2E outbound queue unavailable")
                         # Finished routes stay pinned until every pending C2E has
