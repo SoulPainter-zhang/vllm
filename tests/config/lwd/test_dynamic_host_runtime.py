@@ -195,7 +195,7 @@ def _dynamic_lwd_config(role: str) -> LwdConfig:
                     "down_buffer_size": 1,
                 },
             },
-            "feature_ctrl": {"enable_early_recv": False},
+            "feature_ctrl": {},
             "name": f"{role}-a",
             "dp": [
                 {
@@ -277,7 +277,7 @@ def _static_plan_lwd_config() -> LwdConfig:
                     "down_buffer_size": 1,
                 },
             },
-            "feature_ctrl": {"enable_early_recv": False},
+            "feature_ctrl": {},
             "edges": [
                 {
                     "id": 0,
